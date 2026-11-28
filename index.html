@@ -6,8 +6,11 @@
 <meta name="theme-color" content="#000000">
 <title>Merry Christmas</title>
 <style>
-  /* 引入飘逸的手写毛笔字体 */
-  @import url('https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&display=swap');
+  /* 读取你上传的专属字体 */
+  @font-face {
+    font-family: 'MyCustomFont';
+    src: url('夏天是雪山的雨季.ttf') format('truetype');
+  }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
@@ -17,17 +20,13 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    /* 使用手写体，如果网络不好则退回系统自带的连笔字 */
-    font-family: 'Ma Shan Zheng', "Snell Roundhand", cursive;
+    /* 优先使用你的手写字体 */
+    font-family: 'MyCustomFont', "Snell Roundhand", "Apple Chancery", cursive;
     color: #fff;
     cursor: grab;
     user-select: none;
   }
-    font-family: 'LXGW WenKai', "Snell Roundhand", "Apple Chancery", cursive;
-    color: #fff;
-    cursor: grab;
-    user-select: none;
-  }
+
   body.dragging { cursor: grabbing; }
   canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
   #snow { pointer-events: none; }
@@ -53,7 +52,7 @@
     margin-top: 6px;
     font-size: clamp(17px, 2.2vw, 34px);
     font-weight: normal;
-    color: #ffb6c1;
+    color: #ffffff;
   }
   @keyframes fadeIn { to { opacity: 1; } }
 
