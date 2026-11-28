@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Merry Christmas</title>
+<style>
+  @import url('https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: 'LXGW WenKai', "Snell Roundhand", "Apple Chancery", cursive;
+    color: #fff;
+    cursor: grab;
+    user-select: none;
+  }
+  body.dragging { cursor: grabbing; }
+  canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+  #snow { pointer-events: none; }
+
+  .caption {
+    position: absolute;
+    left: clamp(18px, 4.2vw, 60px);
+    top: 33%;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0;
+    animation: fadeIn 2.4s ease-out 0.4s forwards;
+  }
+  .caption h1 {
+    font-size: clamp(22px, 3.1vw, 46px);
+    font-weight: normal;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+  .caption p {
+    margin-top: 6px;
+    font-size: clamp(17px, 2.2vw, 34px);
+    font-weight: normal;
+    color: #ffb6c1;
+  }
+  @keyframes fadeIn { to { opacity: 1; } }
+
+  .hint {
+    position: absolute;
+    right: clamp(14px, 3vw, 40px);
+    bottom: clamp(14px, 3vh, 34px);
+    z-index: 3;
+    pointer-events: none;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 12px;
+    letter-spacing: .06em;
+    color: rgba(255, 255, 255, .5);
+    opacity: 0;
+    animation: fadeIn 1.6s ease-out 2.6s forwards;
+  }
+  @media (max-width: 640px), (orientation: portrait) {
+    .caption { top: 9%; left: 7%; }
+    .caption h1 { font-size: clamp(19px, 5.6vw, 30px); }
+    .caption p { font-size: clamp(15px, 4.4vw, 24px); }
+    .hint { font-size: 11px; bottom: 18px; right: 16px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="snow"></canvas>
+
+<div class="caption">
+  <h1 id="title"></h1>
+  <p id="subtitle"></p>
+</div>
+<div class="hint">拖动屏幕可旋转圣诞树</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var CFG = {
+    TREE_POINTS:   50000,
+    GROUND_POINTS: 4000,
+    STAR_POINTS:   1200,
+    HEART_POINTS:  1000,
+    SNOW_FLAKES:   10,
+    TREE_HEIGHT:   12.0,
+    CAM_DIST:      13.0,
+    CAM_HEIGHT:    6.0,
+    PITCH:        -0.25,
+    SPIN_PER_FRAME: 0.0045,
+    INTENSITY:     1.0,
+    TITLE:        "Merry Christmas",
+    SUBTITLE:     "猫咪葵"
+  };
+
+  var TAU = Math.PI * 2;
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function randInt(a, b) { return Math.floor(rand(a, b + 1)); }
+  function gauss(mu, sigma) {
+    var u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return mu + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
+  }
+
+  var TOTAL = CFG.TREE_POINTS + CFG.GROUND_POINTS + CFG.STAR_POINTS + CFG.HEART_POINTS;
+  var POS = new Float32Array(TOTAL * 3);
+  var COL = new Float32Array(TOTAL * 3);
+  var count = 0;
+
+  function push(x, y, z, r, g, b) {
+    POS[count * 3] = x; POS[count * 3 + 1] = y; POS[count * 3 + 2] = z;
+    COL[count * 3] = r / 255; COL[count * 3 + 1] = g / 255; COL[count * 3 + 2] = b / 255;
+    count++;
+  }
+
+  (function genTree() {
+    var loops = 9;
+    var spiralN = Math.floor(CFG.TREE_POINTS * 0.7);
+    for (var i = 0; i < spiralN; i++) {
+      var u = Math.random();
+      var h = Math.pow(u, 1.6);
+      var y = CFG.TREE_HEIGHT * h + 0.2;
+      var baseR = Math.pow(1 - h, 1.1) * 3.2;
+      var wave = Math.max(0, Math.sin((h * 5.8 + 0.15) * TAU));
+      baseR *= 1 + 0.65 * wave;
+      var t = u * loops * TAU;
+      var angle = t + rand(-0.22, 0.22);
+      var r = baseR * rand(0.85, 1.08);
+      var x = Math.cos(angle) * r;
+      var z = Math.sin(angle) * r;
+      var midBoost = Math.max(0.15, 1 - Math.abs(h - 0.55) * 1.5);
+      var cg = 150 + 70 * midBoost;
+      var cb = 185 + 55 * midBoost;
+      var cgv = Math.min(255, cg + randInt(-12, 18));
+      var cbv = Math.min(255, cb + randInt(-12, 28));
+      if (Math.random() < 0.08) {
+        cgv = 235 - randInt(0, 20);
+        cbv = Math.min(255, 240 + randInt(0, 15));
+      }
+      push(x, y, z, 255, cgv, cbv);
+    }
+    var fillN = CFG.TREE_POINTS - spiralN;
+    for (var j = 0; j < fillN; j++) {
+      var fh = Math.pow(Math.random(), 1.9);
+      var fy = CFG.TREE_HEIGHT * fh + 0.2 + rand(-0.08, 0.08);
+      var fBase = Math.pow(1 - fh, 1.1) * 4.3;
+      var fWave = Math.max(0, Math.sin((fh * 5.8 + 0.15) * TAU));
+      fBase *= 1 + 0.65 * fWave;
+      var fr = fBase * Math.sqrt(Math.random());
+      var fa = Math.random() * TAU;
+      push(Math.cos(fa) * fr + rand(-0.08, 0.08), fy, Math.sin(fa) * fr + rand(-0.08, 0.08), 255, randInt(175, 215), randInt(200, 240));
+    }
+  })();
+
+  (function genGround() {
+    var rings = [4.6, 6.0, 7.4, 8.8, 10.2, 11.4];
+    for (var i = 0; i < CFG.GROUND_POINTS; i++) {
+      var ring = rings[Math.floor(Math.random() * rings.length)];
+      var r = gauss(ring, 0.3);
+      var th = Math.random() * TAU;
+      var c = Math.random() < 0.15 ? randInt(235, 255) : randInt(200, 235);
+      push(Math.cos(th) * r, -0.25, Math.sin(th) * r, c, Math.floor(c * 0.88), Math.min(255, Math.floor(c * 1.0) + 10));
+    }
+  })();
+
+  (function genStars() {
+    for (var i = 0; i < CFG.STAR_POINTS; i++) {
+      var c = randInt(215, 255);
+      push(rand(-18, 18), rand(3, 18), rand(-18, 18), c, Math.floor(c * 0.9), Math.min(255, c + 5));
+    }
+  })();
+
+  (function genHeart() {
+    var scale = 0.9;
+    var topY = CFG.TREE_HEIGHT + 0.05;
+    var made = 0;
+    while (made < CFG.HEART_POINTS) {
+      var x = rand(-1.3, 1.3);
+      var y = rand(-1.4, 1.4);
+      var f = Math.pow(x * x + y * y - 1, 3) - x * x * (y * y * y);
+      if (f <= 0) {
+        var wx = x * scale * 0.8;
+        var wy = topY + (y + 1) * scale * 0.5;
+        var wz = rand(-0.18, 0.18);
+        var dist = Math.sqrt(x * x + y * y);
+        var factor = Math.max(0.35, 1.15 - 0.5 * dist);
+        var g = Math.max(150, Math.min(255, Math.floor(180 * factor + 60)));
+        var b = Math.max(170, Math.min(255, Math.floor(210 * factor + 50)));
+        push(wx, wy, wz, 255, g, b);
+        made++;
+      }
+    }
+  })();
+
+  var glCanvas = document.getElementById("gl");
+  var snowCanvas = document.getElementById("snow");
+  var gl = glCanvas.getContext("webgl", { alpha: false, antialias: false, depth: false, premultipliedAlpha: false }) || glCanvas.getContext("experimental-webgl", { alpha: false });
+
+  if (!gl) {
+    document.body.innerHTML = '<div style="color:#fff;font-family:sans-serif;padding:40px">当前浏览器不支持 WebGL。</div>';
+    return;
+  }
+
+  var VERT = [
+    "attribute vec3 aPos;", "attribute vec3 aColor;", "uniform float uAngle, uCosP, uSinP, uCamDist, uCamHeight, uFocal, uDpr, uSizeScale;", "uniform vec2 uRes;", "varying vec3 vColor;", "void main() {",
+    "  float ca = cos(uAngle), sa = sin(uAngle);", "  float xz = aPos.x * ca - aPos.z * sa;", "  float zz = aPos.x * sa + aPos.z * ca;",
+    "  float yp = aPos.y * uCosP - zz * uSinP;", "  float zp = aPos.y * uSinP + zz * uCosP + uCamDist;", "  yp -= uCamHeight;",
+    "  if (zp <= 0.15) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }",
+    "  float f = uFocal / zp;", "  float sx = uRes.x * 0.5 + xz * f;", "  float sy = uRes.y * 0.5 - yp * f;",
+    "  gl_Position = vec4(sx / uRes.x * 2.0 - 1.0, 1.0 - sy / uRes.y * 2.0, 0.0, 1.0);",
+    "  gl_PointSize = max(1.0, (3.6 - zp * 0.13) * 2.0 * uSizeScale) * uDpr;", "  vColor = aColor;", "}"
+  ].join("\n");
+
+  var FRAG = [
+    "precision mediump float;", "varying vec3 vColor;", "uniform float uIntensity;", "void main() {",
+    "  vec2 p = gl_PointCoord - 0.5;", "  float d = length(p) * 2.0;", "  if (d > 1.0) discard;",
+    "  float a = pow(max(0.0, 1.0 - d), 0.45);", "  gl_FragColor = vec4(vColor, a * uIntensity);", "}"
+  ].join("\n");
+
+  function compile(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  var prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  var bufPos = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.bufferData(gl.ARRAY_BUFFER, POS, gl.STATIC_DRAW);
+  var locPos = gl.getAttribLocation(prog, "aPos"); gl.enableVertexAttribArray(locPos); gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+
+  var bufCol = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bufCol); gl.bufferData(gl.ARRAY_BUFFER, COL, gl.STATIC_DRAW);
+  var locCol = gl.getAttribLocation(prog, "aColor"); gl.enableVertexAttribArray(locCol); gl.vertexAttribPointer(locCol, 3, gl.FLOAT, false, 0, 0);
+
+  var U = {
+    angle: gl.getUniformLocation(prog, "uAngle"), cosP: gl.getUniformLocation(prog, "uCosP"), sinP: gl.getUniformLocation(prog, "uSinP"),
+    camDist: gl.getUniformLocation(prog, "uCamDist"), camHeight: gl.getUniformLocation(prog, "uCamHeight"), focal: gl.getUniformLocation(prog, "uFocal"),
+    dpr: gl.getUniformLocation(prog, "uDpr"), res: gl.getUniformLocation(prog, "uRes"), intensity: gl.getUniformLocation(prog, "uIntensity"), sizeScale: gl.getUniformLocation(prog, "uSizeScale")
+  };
+
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.clearColor(0, 0, 0, 1); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform1f(U.cosP, Math.cos(CFG.PITCH)); gl.uniform1f(U.sinP, Math.sin(CFG.PITCH)); gl.uniform1f(U.camDist, CFG.CAM_DIST); gl.uniform1f(U.camHeight, CFG.CAM_HEIGHT); gl.uniform1f(U.intensity, CFG.INTENSITY);
+
+  var sctx = snowCanvas.getContext("2d");
+  var W = 1, H = 1, DPR = 1;
+
+  function resize() {
+    W = window.innerWidth || document.documentElement.clientWidth;
+    H = window.innerHeight || document.documentElement.clientHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    glCanvas.width = Math.round(W * DPR); glCanvas.height = Math.round(H * DPR); snowCanvas.width = Math.round(W * DPR); snowCanvas.height = Math.round(H * DPR);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    var focal = Math.min(H * 0.63, W * 0.66); var sizeScale = focal / (0.63 * 900);
+    gl.uniform2f(U.res, W, H); gl.uniform1f(U.dpr, DPR); gl.uniform1f(U.focal, focal); gl.uniform1f(U.sizeScale, Math.max(0.55, sizeScale));
+    sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    for (var i = 0; i < flakes.length; i++) { flakes[i].r = flakes[i].baseR * Math.max(0.5, sizeScale); }
+  }
+
+  var flakes = [];
+  function newFlake() {
+    var baseR = rand(10, 16);
+    return { x: rand(0, W), y: rand(-80, -10), baseR: baseR, r: baseR, v: rand(30, 45), life: 1, maxLife: 1 };
+  }
+  function resetFlake(f) {
+    f.x = rand(0, W); f.y = rand(-80, -10); f.baseR = rand(10, 16); f.r = f.baseR; f.v = rand(30, 45); f.life = f.maxLife = (H + 80 - f.y) / f.v;
+  }
+
+  W = window.innerWidth || 1200; H = window.innerHeight || 800;
+  for (var s = 0; s < CFG.SNOW_FLAKES; s++) { var f = newFlake(); f.life = f.maxLife = (H + 80 - f.y) / f.v; flakes.push(f); }
+
+  function updateSnow(dt) {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i]; var sp = f.v * (H / 900);
+      f.y += sp * dt; f.life -= dt;
+      if (f.life <= 0 || f.y > H + 50) resetFlake(f);
+    }
+  }
+
+  function drawSnow() {
+    sctx.clearRect(0, 0, W, H);
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i]; if (f.maxLife <= 0) continue;
+      var phase = f.life / f.maxLife; var alpha = phase > 0.3 ? 1 : Math.max(0, phase / 0.3);
+      if (alpha <= 0.01) continue;
+      var r = f.r;
+      var layers = [[r * 1.3, alpha / 20], [r * 1.0, alpha / 12], [r * 0.75, alpha / 6], [r * 0.55, alpha / 3], [r * 0.45, alpha]];
+      for (var k = 0; k < layers.length; k++) {
+        var rad = layers[k][0]; var a = layers[k][1];
+        if (a <= 0 || rad <= 0.4) continue;
+        sctx.beginPath(); sctx.fillStyle = "rgba(255,220,240," + Math.min(1, a).toFixed(3) + ")"; sctx.arc(f.x, f.y, rad, 0, TAU); sctx.fill();
+      }
+    }
+  }
+
+  var angle = 0; var dragging = false, lastX = 0, dragVelocity = 0;
+  function pointerDown(e) { dragging = true; lastX = (e.touches ? e.touches[0].clientX : e.clientX); dragVelocity = 0; document.body.classList.add("dragging"); }
+  function pointerMove(e) {
+    if (!dragging) return;
+    var x = (e.touches ? e.touches[0].clientX : e.clientX); var dx = x - lastX; lastX = x; angle -= dx * 0.008; dragVelocity = -dx * 0.008;
+    if (e.cancelable) e.preventDefault();
+  }
+  function pointerUp() { dragging = false; document.body.classList.remove("dragging"); }
+
+  glCanvas.addEventListener("mousedown", pointerDown); window.addEventListener("mousemove", pointerMove); window.addEventListener("mouseup", pointerUp);
+  glCanvas.addEventListener("touchstart", pointerDown, { passive: true }); glCanvas.addEventListener("touchmove", pointerMove, { passive: false }); window.addEventListener("touchend", pointerUp); window.addEventListener("touchcancel", pointerUp);
+
+  var lastTime = performance.now();
+
+  function frame(now) {
+    var dt = (now - lastTime) / 1000;
+    if (!isFinite(dt) || dt <= 0) dt = 1 / 60; if (dt > 0.05) dt = 0.05;
+    lastTime = now;
+    if (!dragging) {
+      angle += CFG.SPIN_PER_FRAME * 60 * dt;
+      if (Math.abs(dragVelocity) > 0.0001) { angle += dragVelocity; dragVelocity *= 0.94; }
+    }
+    gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1f(U.angle, angle); gl.drawArrays(gl.POINTS, 0, count);
+    updateSnow(dt); drawSnow();
+    requestAnimationFrame(frame);
+  }
+
+  document.getElementById("title").textContent = CFG.TITLE;
+  document.getElementById("subtitle").textContent = CFG.SUBTITLE;
+
+  window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", function () { setTimeout(resize, 180); });
+
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
