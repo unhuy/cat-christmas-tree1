@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#000000">
 <title>Merry Christmas</title>
 <style>
-  @import url('https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css');
+  /* 引入飘逸的手写毛笔字体 */
+  @import url('https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&display=swap');
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
@@ -16,6 +17,12 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
+    /* 使用手写体，如果网络不好则退回系统自带的连笔字 */
+    font-family: 'Ma Shan Zheng', "Snell Roundhand", cursive;
+    color: #fff;
+    cursor: grab;
+    user-select: none;
+  }
     font-family: 'LXGW WenKai', "Snell Roundhand", "Apple Chancery", cursive;
     color: #fff;
     cursor: grab;
